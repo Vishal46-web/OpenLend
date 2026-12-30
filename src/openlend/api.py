@@ -18,13 +18,14 @@ from openlend.eligibility import (
 )
 from openlend.prepayment import simulate_part_prepayment
 from openlend.products import LoanProduct, calculate_product_eligibility
+from openlend.working_capital import calculate_drawing_power
 
 
 app = FastAPI(
     title="OpenLend API",
     description=(
-        "An open-source lending calculation API for EMI, "
-        "amortisation, eligibility, FOIR, LTV and prepayment."
+        "An open-source lending calculation API for EMI, amortisation, "
+        "eligibility, FOIR, LTV, prepayment and working capital drawing power."
     ),
     version="0.1.0",
 )
@@ -33,6 +34,7 @@ app = FastAPI(
 # -------------------------
 # Request models
 # -------------------------
+
 
 class LoanCalculationRequest(BaseModel):
     principal: Decimal = Field(gt=0)
@@ -85,9 +87,24 @@ class PrepaymentRequest(BaseModel):
     prepayment_amount: Decimal = Field(gt=0)
 
 
+class WorkingCapitalRequest(BaseModel):
+    stock_value: Decimal = Field(ge=0)
+    creditors: Decimal = Field(ge=0)
+    eligible_debtors: Decimal = Field(ge=0)
+
+    stock_advance_percent: Decimal = Field(ge=0, le=100)
+    debtor_advance_percent: Decimal = Field(ge=0, le=100)
+
+    outstanding_balance: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+    )
+
+
 # -------------------------
 # Error handling
 # -------------------------
+
 
 def run_calculation(function: Any, *args: Any, **kwargs: Any) -> Any:
     """Convert calculation errors into clear API validation responses."""
@@ -101,6 +118,7 @@ def run_calculation(function: Any, *args: Any, **kwargs: Any) -> Any:
 # -------------------------
 # API endpoints
 # -------------------------
+
 
 @app.get("/")
 def home():
@@ -238,4 +256,34 @@ def prepayment_endpoint(request: PrepaymentRequest):
         "interest_saved_with_tenure_reduction": (
             result.interest_saved_with_tenure_reduction
         ),
+    }
+
+
+@app.post("/working-capital/drawing-power")
+def working_capital_drawing_power_endpoint(
+    request: WorkingCapitalRequest,
+):
+    result = run_calculation(
+        calculate_drawing_power,
+        stock_value=request.stock_value,
+        creditors=request.creditors,
+        eligible_debtors=request.eligible_debtors,
+        stock_advance_percent=request.stock_advance_percent,
+        debtor_advance_percent=request.debtor_advance_percent,
+        outstanding_balance=request.outstanding_balance,
+    )
+
+    return {
+        "stock_value": result.stock_value,
+        "creditors": result.creditors,
+        "net_stock": result.net_stock,
+        "eligible_debtors": result.eligible_debtors,
+        "stock_advance_percent": result.stock_advance_percent,
+        "debtor_advance_percent": result.debtor_advance_percent,
+        "stock_drawing_power": result.stock_drawing_power,
+        "debtor_drawing_power": result.debtor_drawing_power,
+        "total_drawing_power": result.total_drawing_power,
+        "outstanding_balance": result.outstanding_balance,
+        "available_drawing_power": result.available_drawing_power,
+        "excess_drawing": result.excess_drawing,
     }

@@ -193,3 +193,118 @@ def test_product_eligibility_rejects_invalid_rate():
     )
 
     assert response.status_code == 422
+
+
+# -------------------------
+# Working capital API tests
+# -------------------------
+
+
+def test_working_capital_drawing_power_endpoint():
+    response = client.post(
+        "/working-capital/drawing-power",
+        json={
+            "stock_value": "10000000",
+            "creditors": "2000000",
+            "eligible_debtors": "4000000",
+            "stock_advance_percent": "75",
+            "debtor_advance_percent": "50",
+            "outstanding_balance": "5000000",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert float(data["net_stock"]) == 8000000
+    assert float(data["stock_drawing_power"]) == 6000000
+    assert float(data["debtor_drawing_power"]) == 2000000
+    assert float(data["total_drawing_power"]) == 8000000
+    assert float(data["available_drawing_power"]) == 3000000
+    assert float(data["excess_drawing"]) == 0
+
+
+def test_working_capital_endpoint_detects_excess_drawing():
+    response = client.post(
+        "/working-capital/drawing-power",
+        json={
+            "stock_value": "1000000",
+            "creditors": "200000",
+            "eligible_debtors": "400000",
+            "stock_advance_percent": "75",
+            "debtor_advance_percent": "50",
+            "outstanding_balance": "1500000",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert float(data["total_drawing_power"]) == 800000
+    assert float(data["available_drawing_power"]) == 0
+    assert float(data["excess_drawing"]) == 700000
+
+
+def test_working_capital_endpoint_defaults_outstanding_to_zero():
+    response = client.post(
+        "/working-capital/drawing-power",
+        json={
+            "stock_value": "1000000",
+            "creditors": "200000",
+            "eligible_debtors": "400000",
+            "stock_advance_percent": "75",
+            "debtor_advance_percent": "50",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert float(data["outstanding_balance"]) == 0
+    assert float(data["available_drawing_power"]) == 800000
+
+
+def test_working_capital_endpoint_rejects_negative_stock():
+    response = client.post(
+        "/working-capital/drawing-power",
+        json={
+            "stock_value": "-1000000",
+            "creditors": "200000",
+            "eligible_debtors": "400000",
+            "stock_advance_percent": "75",
+            "debtor_advance_percent": "50",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_working_capital_endpoint_rejects_invalid_advance_percentage():
+    response = client.post(
+        "/working-capital/drawing-power",
+        json={
+            "stock_value": "1000000",
+            "creditors": "200000",
+            "eligible_debtors": "400000",
+            "stock_advance_percent": "110",
+            "debtor_advance_percent": "50",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_working_capital_endpoint_rejects_negative_outstanding():
+    response = client.post(
+        "/working-capital/drawing-power",
+        json={
+            "stock_value": "1000000",
+            "creditors": "200000",
+            "eligible_debtors": "400000",
+            "stock_advance_percent": "75",
+            "debtor_advance_percent": "50",
+            "outstanding_balance": "-1000",
+        },
+    )
+
+    assert response.status_code == 422
