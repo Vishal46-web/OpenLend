@@ -1,8 +1,10 @@
 
-"""Configurable lending product definitions and validation."""
+"""Configurable lending products and product-based eligibility."""
 
 from dataclasses import dataclass
 from decimal import Decimal
+
+from openlend.eligibility import calculate_max_eligible_loan_amount
 
 
 def _validate_decimal(value: Decimal, name: str) -> None:
@@ -103,5 +105,49 @@ class LoanProduct:
         ):
             raise TypeError("Tenure must be an integer.")
 
-        if not self.minimum_tenure_months <= tenure_months <= self.maximum_tenure_months:
+        if not (
+            self.minimum_tenure_months
+            <= tenure_months
+            <= self.maximum_tenure_months
+        ):
             raise ValueError("Tenure is outside the permitted product range.")
+
+
+def calculate_product_eligibility(
+    product: LoanProduct,
+    monthly_income: Decimal,
+    monthly_obligations: Decimal,
+    annual_interest_rate: Decimal,
+    tenure_months: int,
+) -> Decimal:
+    """Calculate eligible loan amount subject to product limits."""
+
+    if not isinstance(product, LoanProduct):
+        raise TypeError("Product must be a LoanProduct instance.")
+
+    # Validate the selected interest rate and tenure.
+    product.validate_loan_request(
+        product.minimum_loan_amount,
+        annual_interest_rate,
+        tenure_months,
+    )
+
+    income_based_amount = calculate_max_eligible_loan_amount(
+        monthly_income=monthly_income,
+        monthly_obligations=monthly_obligations,
+        maximum_foir_percent=product.maximum_foir_percent,
+        annual_interest_rate=annual_interest_rate,
+        tenure_months=tenure_months,
+    )
+
+    # Apply the product's maximum permitted loan amount.
+    eligible_amount = min(
+        income_based_amount,
+        product.maximum_loan_amount,
+    )
+
+    # Return zero if income-based eligibility is below the product minimum.
+    if eligible_amount < product.minimum_loan_amount:
+        return Decimal("0.00")
+
+    return eligible_amount

@@ -1,11 +1,14 @@
 
-"""Tests for configurable lending products."""
+"""Tests for configurable lending products and eligibility."""
 
 from decimal import Decimal
 
 import pytest
 
-from openlend.products import LoanProduct
+from openlend.products import (
+    LoanProduct,
+    calculate_product_eligibility,
+)
 
 
 @pytest.fixture
@@ -29,81 +32,45 @@ def test_product_creation(home_loan):
 
 
 def test_valid_loan_request(home_loan):
-    home_loan.validate_loan_request(
-        Decimal("5000000"),
-        Decimal("9"),
-        240,
-    )
+    home_loan.validate_loan_request(Decimal("5000000"), Decimal("9"), 240)
 
 
 def test_minimum_loan_amount(home_loan):
-    home_loan.validate_loan_request(
-        Decimal("500000"),
-        Decimal("9"),
-        120,
-    )
+    home_loan.validate_loan_request(Decimal("500000"), Decimal("9"), 120)
 
 
 def test_maximum_loan_amount(home_loan):
-    home_loan.validate_loan_request(
-        Decimal("10000000"),
-        Decimal("9"),
-        240,
-    )
+    home_loan.validate_loan_request(Decimal("10000000"), Decimal("9"), 240)
 
 
 def test_loan_below_minimum_rejected(home_loan):
     with pytest.raises(ValueError):
-        home_loan.validate_loan_request(
-            Decimal("100000"),
-            Decimal("9"),
-            120,
-        )
+        home_loan.validate_loan_request(Decimal("100000"), Decimal("9"), 120)
 
 
 def test_loan_above_maximum_rejected(home_loan):
     with pytest.raises(ValueError):
-        home_loan.validate_loan_request(
-            Decimal("11000000"),
-            Decimal("9"),
-            120,
-        )
+        home_loan.validate_loan_request(Decimal("11000000"), Decimal("9"), 120)
 
 
 def test_interest_below_minimum_rejected(home_loan):
     with pytest.raises(ValueError):
-        home_loan.validate_loan_request(
-            Decimal("500000"),
-            Decimal("6"),
-            120,
-        )
+        home_loan.validate_loan_request(Decimal("500000"), Decimal("6"), 120)
 
 
 def test_interest_above_maximum_rejected(home_loan):
     with pytest.raises(ValueError):
-        home_loan.validate_loan_request(
-            Decimal("500000"),
-            Decimal("13"),
-            120,
-        )
+        home_loan.validate_loan_request(Decimal("500000"), Decimal("13"), 120)
 
 
 def test_tenure_below_minimum_rejected(home_loan):
     with pytest.raises(ValueError):
-        home_loan.validate_loan_request(
-            Decimal("500000"),
-            Decimal("9"),
-            6,
-        )
+        home_loan.validate_loan_request(Decimal("500000"), Decimal("9"), 6)
 
 
 def test_tenure_above_maximum_rejected(home_loan):
     with pytest.raises(ValueError):
-        home_loan.validate_loan_request(
-            Decimal("500000"),
-            Decimal("9"),
-            361,
-        )
+        home_loan.validate_loan_request(Decimal("500000"), Decimal("9"), 361)
 
 
 def test_invalid_product_configuration():
@@ -138,8 +105,73 @@ def test_invalid_foir_configuration():
 
 def test_invalid_decimal_input_rejected(home_loan):
     with pytest.raises(TypeError):
-        home_loan.validate_loan_request(
-            500000,
+        home_loan.validate_loan_request(500000, Decimal("9"), 120)
+
+
+def test_product_eligibility_calculation(home_loan):
+    result = calculate_product_eligibility(
+        home_loan,
+        Decimal("100000"),
+        Decimal("20000"),
+        Decimal("9"),
+        240,
+    )
+
+    assert result == Decimal("4445798.16")
+
+
+def test_product_maximum_loan_limit_applied(home_loan):
+    result = calculate_product_eligibility(
+        home_loan,
+        Decimal("300000"),
+        Decimal("0"),
+        Decimal("9"),
+        240,
+    )
+
+    assert result == Decimal("10000000.00")
+
+
+def test_product_minimum_loan_limit_applied(home_loan):
+    result = calculate_product_eligibility(
+        home_loan,
+        Decimal("10000"),
+        Decimal("0"),
+        Decimal("9"),
+        120,
+    )
+
+    assert result == Decimal("0.00")
+
+
+def test_product_eligibility_rejects_invalid_interest(home_loan):
+    with pytest.raises(ValueError):
+        calculate_product_eligibility(
+            home_loan,
+            Decimal("100000"),
+            Decimal("20000"),
+            Decimal("15"),
+            240,
+        )
+
+
+def test_product_eligibility_rejects_invalid_tenure(home_loan):
+    with pytest.raises(ValueError):
+        calculate_product_eligibility(
+            home_loan,
+            Decimal("100000"),
+            Decimal("20000"),
             Decimal("9"),
-            120,
+            400,
+        )
+
+
+def test_product_eligibility_rejects_invalid_product():
+    with pytest.raises(TypeError):
+        calculate_product_eligibility(
+            "Home Loan",
+            Decimal("100000"),
+            Decimal("20000"),
+            Decimal("9"),
+            240,
         )
